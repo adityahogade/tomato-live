@@ -16,6 +16,7 @@ import java.util.UUID;
 public class RiderLocationService {
 	private final RiderRepository riderRepository;
 	private final RiderGeoService riderGeoService;
+	private final RiderTrackingPublisher riderTrackingPublisher;
 
 	public RiderLocationResponse updateLocation(
 			UUID riderId,
@@ -33,6 +34,11 @@ public class RiderLocationService {
 				authenticatedRider.getId(),
 				request.latitude(),
 				request.longitude());
+		riderTrackingPublisher.publishLocation(
+				authenticatedRider.getId(),
+				request.latitude(),
+				request.longitude(),
+				updatedAt);
 		return new RiderLocationResponse(
 				"Location updated successfully.",
 				authenticatedRider.getId(),

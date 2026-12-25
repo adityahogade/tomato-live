@@ -18,11 +18,19 @@ import com.tomatolive.dispatch.service.OfferExpirationWorker;
 import com.tomatolive.dispatch.service.ReadyOrderRedispatchScheduler;
 import com.tomatolive.dispatch.service.ReadyOrderRedispatchWorker;
 import com.tomatolive.order.entity.CustomerOrder;
+import com.tomatolive.order.entity.OrderEvent;
 import com.tomatolive.order.entity.OrderStatus;
 import com.tomatolive.order.dto.CreateOrderRequest;
 import com.tomatolive.order.dto.OrderItemRequest;
 import com.tomatolive.order.repository.CustomerOrderRepository;
+import com.tomatolive.order.repository.OrderEventRepository;
 import com.tomatolive.order.service.OrderService;
+import com.tomatolive.payment.entity.Payment;
+import com.tomatolive.payment.entity.PaymentStatus;
+import com.tomatolive.payment.exception.PaymentWebhookException;
+import com.tomatolive.payment.repository.PaymentRepository;
+import com.tomatolive.payment.repository.WebhookEventRepository;
+import com.tomatolive.payment.service.PaymentWebhookService;
 import com.tomatolive.restaurant.entity.Restaurant;
 import com.tomatolive.restaurant.repository.RestaurantRepository;
 import com.tomatolive.rider.entity.Rider;
@@ -30,16 +38,30 @@ import com.tomatolive.rider.repository.RiderRepository;
 import com.tomatolive.rider.service.NearbyRiderService;
 import com.tomatolive.rider.service.RiderOfferService;
 import com.tomatolive.rider.service.RiderGeoService;
+import com.tomatolive.tracking.TrackingEvent;
+import com.tomatolive.tracking.TrackingRedisAdapter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.listener.ChannelTopic;
+import org.springframework.data.redis.listener.RedisMessageListenerContainer;
+import org.springframework.data.redis.connection.Message;
+import org.springframework.data.redis.connection.MessageListener;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -48,7 +70,12 @@ import org.testcontainers.utility.DockerImageName;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.time.Instant;
+import java.nio.charset.StandardCharsets;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -60,14 +87,21 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
+@AutoConfigureMockMvc
 class TomatoLiveApplicationTests {
+	private static final String TEST_PAYMENT_WEBHOOK_SECRET = UUID.randomUUID().toString();
 
 	@Container
 	static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine")
@@ -92,6 +126,9 @@ class TomatoLiveApplicationTests {
 
 	@Autowired
 	private CustomerOrderRepository customerOrderRepository;
+
+	@Autowired
+	private OrderEventRepository orderEventRepository;
 
 	@Autowired
 	private RestaurantRepository restaurantRepository;
@@ -138,6 +175,27 @@ class TomatoLiveApplicationTests {
 	@Autowired
 	private StringRedisTemplate redisTemplate;
 
+	@Autowired
+	private RedisConnectionFactory redisConnectionFactory;
+
+	@Autowired
+	private TrackingRedisAdapter trackingRedisAdapter;
+
+	@Autowired
+	private PaymentRepository paymentRepository;
+
+	@Autowired
+	private WebhookEventRepository webhookEventRepository;
+
+	@Autowired
+	private PaymentWebhookService paymentWebhookService;
+
+	@Autowired
+	private MockMvc mockMvc;
+
+	@Autowired
+	private JwtEncoder jwtEncoder;
+
 	@DynamicPropertySource
 	static void configureDatabase(DynamicPropertyRegistry registry) {
 		registry.add("spring.datasource.url", postgres::getJdbcUrl);
@@ -145,6 +203,7 @@ class TomatoLiveApplicationTests {
 		registry.add("spring.datasource.password", postgres::getPassword);
 		registry.add("app.security.jwt.secret",
 				() -> "test-only-secret-with-at-least-32-bytes");
+		registry.add("PAYMENT_WEBHOOK_SECRET", () -> TEST_PAYMENT_WEBHOOK_SECRET);
 		registry.add("REDIS_HOST", redis::getHost);
 		registry.add("REDIS_PORT", () -> redis.getMappedPort(6379));
 		registry.add("REDIS_USERNAME", () -> "");
@@ -168,6 +227,275 @@ class TomatoLiveApplicationTests {
 
 	@Test
 	void contextLoads() {
+	}
+
+	@Test
+	void processesAValidSignedPaymentWebhookAndLeavesOrderStatusUnchanged() {
+		CustomerOrder order = saveOrder(OrderStatus.PLACED);
+		savePayment(order, new BigDecimal("50000"), PaymentStatus.PENDING);
+		String eventId = "evt-success-" + UUID.randomUUID();
+		String body = paymentWebhookBody(eventId, "payment.succeeded", order.getId(), 50_000);
+
+		var response = processWebhook(body);
+
+		assertThat(response.status()).isEqualTo("processed");
+		assertThat(paymentRepository.findByOrderId(order.getId()))
+				.isPresent()
+				.get()
+				.extracting(Payment::getStatus)
+				.isEqualTo(PaymentStatus.SUCCEEDED);
+		assertThat(customerOrderRepository.findById(order.getId()))
+				.isPresent()
+				.get()
+				.extracting(CustomerOrder::getStatus)
+				.isEqualTo(OrderStatus.PLACED);
+		assertThat(webhookEventRepository.findByProviderEventId(eventId))
+				.isPresent()
+				.get()
+				.extracting(event -> event.getProcessedAt())
+				.isNotNull();
+	}
+
+	@Test
+	void acceptsAValidSignedWebhookOverThePublicEndpointWithoutJwt() throws Exception {
+		CustomerOrder order = saveOrder(OrderStatus.PLACED);
+		savePayment(order, new BigDecimal("50000"), PaymentStatus.PENDING);
+		String body = paymentWebhookBody(
+				"evt-public-endpoint-" + UUID.randomUUID(),
+				"payment.succeeded",
+				order.getId(),
+				50_000);
+		byte[] rawBody = body.getBytes(StandardCharsets.UTF_8);
+
+		mockMvc.perform(post("/api/payments/webhook")
+						.header("X-Signature", paymentWebhookSignature(rawBody))
+						.contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+						.content(rawBody))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("processed"));
+
+		assertThat(paymentRepository.findByOrderId(order.getId()))
+				.isPresent()
+				.get()
+				.extracting(Payment::getStatus)
+				.isEqualTo(PaymentStatus.SUCCEEDED);
+	}
+
+	@Test
+	void keepsOrderEndpointsProtectedWithoutJwt() throws Exception {
+		mockMvc.perform(get("/api/orders/{id}", UUID.randomUUID()))
+				.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void supportAnswerUsesPersistedOrderPaymentTimelineAndFreshRedisLocation() throws Exception {
+		User customer = saveUser("support-customer");
+		CustomerOrder order = saveOrder(customer, OrderStatus.PICKED_UP);
+		savePayment(order, new BigDecimal("50000"), PaymentStatus.SUCCEEDED);
+		OrderEvent event = new OrderEvent();
+		event.setOrder(order);
+		event.setEventType("ORDER_STATUS_CHANGED");
+		event.setFromStatus("READY");
+		event.setToStatus("PICKED_UP");
+		event.setEventData(Map.of());
+		orderEventRepository.saveAndFlush(event);
+
+		Rider rider = saveRider("support-rider", true, true, 2);
+		createActiveAssignment(order, rider);
+		riderGeoService.updateLocation(rider.getId(), 18.123, 74.123);
+
+		mockMvc.perform(post("/api/support/ask")
+						.header("Authorization", "Bearer " + token(customer))
+						.contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+						.content("{\"orderId\":\"%s\",\"question\":\"Where is my rider?\"}"
+								.formatted(order.getId())))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.answer").value(
+						org.hamcrest.Matchers.containsString("18.1229")))
+				.andExpect(jsonPath("$.answer").value(
+						org.hamcrest.Matchers.containsString("74.1229")));
+
+		mockMvc.perform(post("/api/support/ask")
+						.header("Authorization", "Bearer " + token(customer))
+						.contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+						.content("{\"orderId\":\"%s\",\"question\":\"Has my payment completed?\"}"
+								.formatted(order.getId())))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.answer").value(
+						org.hamcrest.Matchers.containsString("SUCCEEDED")))
+				.andExpect(jsonPath("$.answer").value(
+						org.hamcrest.Matchers.containsString("50000")));
+
+		mockMvc.perform(post("/api/support/ask")
+						.header("Authorization", "Bearer " + token(customer))
+						.contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+						.content("{\"orderId\":\"%s\",\"question\":\"Show my timeline\"}"
+								.formatted(order.getId())))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.answer").value(
+						org.hamcrest.Matchers.containsString("ORDER_STATUS_CHANGED")));
+
+		mockMvc.perform(post("/api/support/ask")
+						.header("Authorization", "Bearer " + token(customer))
+						.contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+						.content("{\"orderId\":\"%s\",\"question\":\"Where is my order?\"}"
+								.formatted(order.getId())))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.answer").value(
+						org.hamcrest.Matchers.containsString("PICKED_UP")));
+	}
+
+	@Test
+	void supportEndpointDoesNotConfirmAnotherCustomersOrder() throws Exception {
+		User owner = saveUser("support-owner");
+		User otherCustomer = saveUser("support-other-customer");
+		CustomerOrder order = saveOrder(owner, OrderStatus.PLACED);
+
+		mockMvc.perform(post("/api/support/ask")
+						.header("Authorization", "Bearer " + token(otherCustomer))
+						.contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+						.content("{\"orderId\":\"%s\",\"question\":\"What is the status?\"}"
+								.formatted(order.getId())))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.error").value(
+						"The requested resource was not found."));
+	}
+
+	@Test
+	void duplicatePaymentWebhookDeliveryIsIdempotent() {
+		CustomerOrder order = saveOrder(OrderStatus.PLACED);
+		savePayment(order, new BigDecimal("50000"), PaymentStatus.PENDING);
+		String eventId = "evt-duplicate-" + UUID.randomUUID();
+		String body = paymentWebhookBody(eventId, "payment.succeeded", order.getId(), 50_000);
+
+		assertThat(processWebhook(body).status()).isEqualTo("processed");
+		assertThat(processWebhook(body).status()).isEqualTo("duplicate");
+
+		assertThat(paymentRepository.findByOrderId(order.getId()))
+				.isPresent()
+				.get()
+				.extracting(Payment::getStatus)
+				.isEqualTo(PaymentStatus.SUCCEEDED);
+		assertThat(webhookEventRepository.findByProviderEventId(eventId)).isPresent();
+	}
+
+	@Test
+	void concurrentDuplicatePaymentWebhooksProcessExactlyOnce() throws Exception {
+		CustomerOrder order = saveOrder(OrderStatus.PLACED);
+		savePayment(order, new BigDecimal("50000"), PaymentStatus.PENDING);
+		String eventId = "evt-concurrent-" + UUID.randomUUID();
+		String body = paymentWebhookBody(eventId, "payment.succeeded", order.getId(), 50_000);
+
+		List<String> results = runTogether(List.of(
+				() -> processWebhook(body).status(),
+				() -> processWebhook(body).status()));
+
+		assertThat(results).containsExactlyInAnyOrder("processed", "duplicate");
+		assertThat(paymentRepository.findByOrderId(order.getId()))
+				.isPresent()
+				.get()
+				.extracting(Payment::getStatus)
+				.isEqualTo(PaymentStatus.SUCCEEDED);
+		assertThat(webhookEventRepository.findByProviderEventId(eventId)).isPresent();
+	}
+
+	@Test
+	void rejectsUnknownOrderAndRollsBackWebhookEventInsert() {
+		String eventId = "evt-unknown-order-" + UUID.randomUUID();
+		String body = paymentWebhookBody(
+				eventId, "payment.succeeded", UUID.randomUUID(), 50_000);
+
+		assertWebhookRejected(body, org.springframework.http.HttpStatus.NOT_FOUND);
+
+		assertThat(webhookEventRepository.findByProviderEventId(eventId)).isEmpty();
+	}
+
+	@Test
+	void rejectsUnknownPaymentAndRollsBackWebhookEventInsert() {
+		CustomerOrder order = saveOrder(OrderStatus.PLACED);
+		String eventId = "evt-unknown-payment-" + UUID.randomUUID();
+		String body = paymentWebhookBody(eventId, "payment.succeeded", order.getId(), 50_000);
+
+		assertWebhookRejected(body, org.springframework.http.HttpStatus.NOT_FOUND);
+
+		assertThat(webhookEventRepository.findByProviderEventId(eventId)).isEmpty();
+	}
+
+	@Test
+	void rejectsAmountMismatchAndRollsBackWebhookEventInsert() {
+		CustomerOrder order = saveOrder(OrderStatus.PLACED);
+		savePayment(order, new BigDecimal("50000"), PaymentStatus.PENDING);
+		String eventId = "evt-amount-mismatch-" + UUID.randomUUID();
+		String body = paymentWebhookBody(eventId, "payment.succeeded", order.getId(), 49_999);
+
+		assertWebhookRejected(body, org.springframework.http.HttpStatus.CONFLICT);
+
+		assertThat(paymentRepository.findByOrderId(order.getId()))
+				.isPresent()
+				.get()
+				.extracting(Payment::getStatus)
+				.isEqualTo(PaymentStatus.PENDING);
+		assertThat(webhookEventRepository.findByProviderEventId(eventId)).isEmpty();
+	}
+
+	@Test
+	void rejectsAnAlreadySucceededPaymentAndRollsBackNewEvent() {
+		CustomerOrder order = saveOrder(OrderStatus.PLACED);
+		savePayment(order, new BigDecimal("50000"), PaymentStatus.SUCCEEDED);
+		String eventId = "evt-already-succeeded-" + UUID.randomUUID();
+		String body = paymentWebhookBody(eventId, "payment.succeeded", order.getId(), 50_000);
+
+		assertWebhookRejected(body, org.springframework.http.HttpStatus.CONFLICT);
+
+		assertThat(webhookEventRepository.findByProviderEventId(eventId)).isEmpty();
+	}
+
+	@Test
+	void rejectsUnsupportedPaymentEventsWithoutRecordingThemAsProcessed() {
+		CustomerOrder order = saveOrder(OrderStatus.PLACED);
+		String eventId = "evt-unsupported-" + UUID.randomUUID();
+		String body = paymentWebhookBody(eventId, "payment.failed", order.getId(), 50_000);
+
+		assertWebhookRejected(body, org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY);
+
+		assertThat(webhookEventRepository.findByProviderEventId(eventId)).isEmpty();
+	}
+
+	@Test
+	void publishesTrackingEventsToASeparateRedisListenerInstance() throws Exception {
+		CountDownLatch receivedEvent = new CountDownLatch(1);
+		AtomicReference<String> receivedPayload = new AtomicReference<>();
+		MessageListener secondInstanceListener = (Message message, byte[] pattern) -> {
+			receivedPayload.set(new String(message.getBody(), StandardCharsets.UTF_8));
+			receivedEvent.countDown();
+		};
+		RedisMessageListenerContainer secondInstance = new RedisMessageListenerContainer();
+		secondInstance.setConnectionFactory(redisConnectionFactory);
+		secondInstance.addMessageListener(
+				secondInstanceListener, new ChannelTopic(TrackingRedisAdapter.CHANNEL));
+		secondInstance.afterPropertiesSet();
+		secondInstance.start();
+		try {
+			awaitActiveSubscription(secondInstance);
+			UUID orderId = UUID.randomUUID();
+			TrackingEvent event = TrackingEvent.create(
+					"RIDER_LOCATION",
+					orderId,
+					Instant.now(),
+					Map.of("latitude", 16.705, "longitude", 74.2433));
+
+			trackingRedisAdapter.publishAfterCommit(event);
+
+			assertThat(receivedEvent.await(5, TimeUnit.SECONDS)).isTrue();
+			assertThat(receivedPayload.get())
+					.contains("\"event\":\"RIDER_LOCATION\"")
+					.contains("\"order_id\":\"" + orderId + "\"")
+					.contains("\"latitude\":16.705")
+					.contains("\"longitude\":74.2433");
+		} finally {
+			secondInstance.stop();
+			secondInstance.destroy();
+		}
 	}
 
 	@Test
@@ -867,14 +1195,73 @@ class TomatoLiveApplicationTests {
 	}
 
 	private CustomerOrder saveOrder(OrderStatus status) {
+		return saveOrder(saveUser("dispatch-customer"), status);
+	}
+
+	private CustomerOrder saveOrder(User customer, OrderStatus status) {
 		CustomerOrder order = new CustomerOrder();
-		order.setCustomer(saveUser("dispatch-customer"));
+		order.setCustomer(customer);
 		order.setRestaurant(saveRestaurant());
 		order.setStatus(status);
 		order.setDeliveryLatitude(16.705);
 		order.setDeliveryLongitude(74.2433);
 		order.setTotalAmount(BigDecimal.ONE);
 		return customerOrderRepository.saveAndFlush(order);
+	}
+
+	private String token(User user) {
+		Instant now = Instant.now();
+		JwtClaimsSet claims = JwtClaimsSet.builder()
+				.issuer("tomato-live")
+				.subject(user.getId().toString())
+				.issuedAt(now)
+				.expiresAt(now.plusSeconds(60))
+				.claim("role", user.getRole().name())
+				.build();
+		return jwtEncoder.encode(JwtEncoderParameters.from(
+				JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+	}
+
+	private Payment savePayment(CustomerOrder order, BigDecimal amount, PaymentStatus status) {
+		Payment payment = new Payment();
+		payment.setOrder(order);
+		payment.setAmount(amount);
+		payment.setStatus(status);
+		return paymentRepository.saveAndFlush(payment);
+	}
+
+	private String paymentWebhookBody(
+			String eventId, String eventType, UUID orderId, long amount) {
+		return "{\"id\":\"%s\",\"type\":\"%s\",\"data\":{\"order_id\":\"%s\",\"amount\":%d}}"
+				.formatted(eventId, eventType, orderId, amount);
+	}
+
+	private com.tomatolive.payment.dto.PaymentWebhookResponse processWebhook(String body) {
+		byte[] rawBody = body.getBytes(StandardCharsets.UTF_8);
+		return paymentWebhookService.process(paymentWebhookSignature(rawBody), rawBody);
+	}
+
+	private void assertWebhookRejected(
+			String body, org.springframework.http.HttpStatus expectedStatus) {
+		assertThatThrownBy(() -> processWebhook(body))
+				.isInstanceOf(PaymentWebhookException.class)
+				.satisfies(exception -> assertThat(((PaymentWebhookException) exception).getStatus())
+						.isEqualTo(expectedStatus));
+	}
+
+	private String paymentWebhookSignature(byte[] rawBody) {
+		String timestamp = Long.toString(Instant.now().getEpochSecond());
+		try {
+			Mac mac = Mac.getInstance("HmacSHA256");
+			mac.init(new SecretKeySpec(
+					TEST_PAYMENT_WEBHOOK_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+			mac.update(timestamp.getBytes(StandardCharsets.US_ASCII));
+			mac.update((byte) '.');
+			mac.update(rawBody);
+			return "t=" + timestamp + ",v1=" + HexFormat.of().formatHex(mac.doFinal());
+		} catch (java.security.GeneralSecurityException exception) {
+			throw new IllegalStateException("HMAC-SHA256 is unavailable in tests.", exception);
+		}
 	}
 
 	private OutboxEvent saveReadyEvent(CustomerOrder order) {
@@ -920,6 +1307,14 @@ class TomatoLiveApplicationTests {
 				.toList();
 		unpublished.forEach(event -> event.setPublishedAt(publishedAt));
 		outboxEventRepository.saveAllAndFlush(unpublished);
+	}
+
+	private void awaitActiveSubscription(RedisMessageListenerContainer container) {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+		while (!container.isListening() && System.nanoTime() < deadline) {
+			Thread.yield();
+		}
+		assertThat(container.isListening()).isTrue();
 	}
 
 	private <T> void assertLockWaitsForTransaction(Supplier<T> lockOperation) throws Exception {

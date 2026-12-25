@@ -1,0 +1,783 @@
+openapi: 3.1.0
+info:
+  title: Tomato Live API
+  version: 1.0.0
+  description: HTTP API for Tomato Live, including SSE order tracking and database-backed support answers.
+servers:
+  - url: /
+paths:
+  /docs:
+    get:
+      summary: Retrieve this OpenAPI specification
+      description: Returns the OpenAPI document as YAML.
+      operationId: getApiDocumentation
+      security: []
+      responses:
+        "200":
+          description: OpenAPI 3.1 YAML document.
+          content:
+            application/yaml:
+              schema:
+                type: string
+  /api/orders:
+    post:
+      summary: Create an order
+      description: |
+        Requires a CUSTOMER JWT and an Idempotency-Key header. Replaying the same
+        key for the same customer and request returns the stored 201 response. Reusing
+        a key for a different customer or payload returns 409.
+      operationId: createOrder
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrderRequest"
+            example:
+              restaurantId: 8b6d2cc9-8f6b-48ce-aa09-e9bc8703d887
+              deliveryLatitude: 18.5204
+              deliveryLongitude: 73.8567
+              items:
+                - itemName: Tomato Pasta
+                  quantity: 2
+                  unitPrice: 25000
+      responses:
+        "201":
+          description: Order created or idempotent replay returned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderResponse"
+        "400":
+          description: Invalid body or missing idempotency key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: Missing or invalid JWT.
+        "403":
+          description: Caller is not a customer.
+        "404":
+          description: Restaurant does not exist.
+        "409":
+          description: Idempotency key conflict or restaurant is inactive.
+  /api/orders/{id}:
+    get:
+      summary: Retrieve an order
+      operationId: getOrder
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+      responses:
+        "200":
+          description: Order visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderResponse"
+        "401":
+          description: Missing or invalid JWT.
+        "403":
+          description: Caller is not the customer, restaurant, assigned rider, or admin.
+        "404":
+          description: Order does not exist.
+  /api/orders/{id}/status:
+    post:
+      summary: Advance or cancel an order
+      operationId: updateOrderStatus
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderStatusUpdateRequest"
+            example:
+              status: ACCEPTED
+      responses:
+        "200":
+          description: Updated order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderResponse"
+        "400":
+          description: Invalid request body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: Missing or invalid JWT.
+        "403":
+          description: Caller role or ownership does not permit this transition.
+        "404":
+          description: Order does not exist.
+        "409":
+          description: Requested state transition is not allowed.
+  /api/riders/{id}/location:
+    post:
+      summary: Update the authenticated rider's location
+      operationId: updateRiderLocation
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/RiderId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RiderLocationRequest"
+      responses:
+        "200":
+          description: Location accepted and stored in Redis.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RiderLocationResponse"
+        "400":
+          description: Coordinates are invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: Missing or invalid JWT.
+        "403":
+          description: Caller is not the requested rider.
+        "404":
+          description: Rider does not exist.
+        "503":
+          description: Redis location service is unavailable.
+  /api/riders/{id}/offers:
+    get:
+      summary: List pending, unexpired offers for the authenticated rider
+      operationId: getRiderOffers
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/RiderId"
+      responses:
+        "200":
+          description: Current offers, possibly an empty list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RiderOffersResponse"
+        "401":
+          description: Missing or invalid JWT.
+        "403":
+          description: Caller does not own the requested rider.
+        "404":
+          description: Rider does not exist.
+  /api/riders/{id}/offers/{offerId}/accept:
+    post:
+      summary: Accept a dispatch offer
+      operationId: acceptRiderOffer
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/RiderId"
+        - name: offerId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Assignment created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OfferAcceptanceResponse"
+        "401":
+          description: Missing or invalid JWT.
+        "403":
+          description: Caller does not own the requested rider or offer.
+        "404":
+          description: Rider or offer does not exist.
+        "409":
+          description: Offer expired, order is not ready, capacity is full, or a conflicting assignment exists.
+  /api/eval/actors:
+    post:
+      summary: Create or retrieve evaluation actors
+      description: |
+        Public only when EVAL_MODE=true. It is disabled by default and returns 404
+        when disabled. Actor identities use stable role-and-slot identities so repeated
+        requests reuse actors rather than creating duplicate users. Returned tokens
+        are issued by the application's configured JWT encoder.
+      operationId: createEvaluationActors
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EvaluationActorsRequest"
+            example:
+              riders: 10
+              restaurants: 2
+              customers: 5
+              near:
+                lat: 18.5204
+                lng: 73.8567
+              rider_capacity: 2
+      responses:
+        "200":
+          description: Persisted evaluation actors and valid bearer tokens.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvaluationActorsResponse"
+              example:
+                riders:
+                  - id: 8b6d2cc9-8f6b-48ce-aa09-e9bc8703d887
+                    token: "<signed-jwt>"
+                    capacity: 2
+                restaurants:
+                  - id: 19cb7aa1-4e50-43d3-89bd-840c05141e4d
+                    token: "<signed-jwt>"
+                customers:
+                  - id: 2b9ae589-aabb-4f36-a860-aee040a5ad88
+                    token: "<signed-jwt>"
+        "400":
+          description: Counts, rider capacity, or coordinates are invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Evaluation actor provisioning is disabled.
+        "409":
+          description: Existing evaluation actor state conflicts with the request.
+        "503":
+          description: Redis could not initialize rider locations.
+  /api/support/ask:
+    post:
+      summary: Ask a question about an order
+      description: |
+        Requires an authenticated CUSTOMER or ADMIN. A customer may only ask about
+        their own order. Unauthorized ownership and unknown order IDs return the same
+        404 response. Answers are deterministically rendered from persisted order,
+        timeline, payment, assignment, and fresh Redis location facts. Missing or stale
+        facts are reported as unverifiable; no ETA or unsupported delay cause is invented.
+        Optional AI-provider use is restricted to topic classification and is not used
+        to generate factual answer text. If the provider is unavailable, local keyword
+        classification is used.
+      operationId: askOrderSupport
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupportAskRequest"
+            example:
+              orderId: 8b6d2cc9-8f6b-48ce-aa09-e9bc8703d887
+              question: Where is my rider?
+      responses:
+        "200":
+          description: Support answer based on currently available backend facts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportAskResponse"
+              example:
+                answer: "The latest fresh rider location is latitude 18.123, longitude 74.123, updated at 2026-01-01T12:00:00Z. An ETA cannot currently be verified."
+        "400":
+          description: Invalid or incomplete request body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: Missing or invalid JWT.
+        "403":
+          description: Authenticated user role is not permitted to ask support questions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Order does not exist or is not owned by the authenticated customer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/payments/webhook:
+    post:
+      summary: Process a signed payment-provider webhook
+      description: |
+        This provider callback is public to JWT authentication, but requires a valid
+        HMAC-SHA256 signature. The signed bytes are `<timestamp>.<raw request body>`.
+        Timestamps must be within the configured tolerance (five minutes by default).
+        Only `payment.succeeded` is supported. Provider event IDs are idempotent; a
+        duplicate is acknowledged without applying the payment transition again.
+      operationId: receivePaymentWebhook
+      security: []
+      parameters:
+        - name: X-Signature
+          in: header
+          required: true
+          description: "`t=<unix_seconds>,v1=<hex_hmac_sha256>`"
+          schema:
+            type: string
+          example: "t=<current-unix-seconds>,v1=<computed-64-character-hmac>"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentWebhookRequest"
+            example:
+              id: evt_test_001
+              type: payment.succeeded
+              data:
+                order_id: 8b6d2cc9-8f6b-48ce-aa09-e9bc8703d887
+                amount: 50000
+      responses:
+        "200":
+          description: Event processed or acknowledged as a duplicate.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentWebhookResponse"
+              examples:
+                processed:
+                  value:
+                    status: processed
+                duplicate:
+                  value:
+                    status: duplicate
+        "400":
+          description: Invalid or incomplete JSON request body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: Missing, malformed, invalid, stale, or future-dated signature.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Referenced order or payment does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "409":
+          description: Amount mismatch or payment is not pending.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "422":
+          description: Unsupported payment event type.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/orders/{id}/track:
+    get:
+      summary: Subscribe to live order tracking
+      description: |
+        Opens an SSE connection for an order. Access is limited to its customer,
+        assigned rider, associated restaurant, or an administrator. The first frame
+        is a current ORDER_STATUS snapshot. Transient disconnects can reconnect, but
+        event history is not retained or replayed; each connection starts with a fresh
+        snapshot. The server closes streams after DELIVERED or CANCELLED.
+      operationId: trackOrder
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Order UUID.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Live stream of order tracking events.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              examples:
+                orderStatus:
+                  summary: Initial or changed order status
+                  value: |
+                    event: ORDER_STATUS
+                    data: {"event":"ORDER_STATUS","order_id":"8b6d2cc9-8f6b-48ce-aa09-e9bc8703d887","timestamp":"2026-01-01T12:00:00Z","data":{"status":"PICKED_UP","assignmentId":"a1241806-56f5-4742-ac19-57894223750e","riderId":"11abcb73-6282-4828-823d-03a4fb6c806b"}}
+                riderLocation:
+                  summary: Validated rider location update
+                  value: |
+                    event: RIDER_LOCATION
+                    data: {"event":"RIDER_LOCATION","order_id":"8b6d2cc9-8f6b-48ce-aa09-e9bc8703d887","timestamp":"2026-01-01T12:00:00Z","data":{"latitude":18.123,"longitude":74.123}}
+                heartbeat:
+                  summary: Keep-alive event
+                  value: |
+                    event: HEARTBEAT
+                    data: {"event":"HEARTBEAT","order_id":"8b6d2cc9-8f6b-48ce-aa09-e9bc8703d887","timestamp":"2026-01-01T12:00:15Z","data":{}}
+        "401":
+          description: Missing or invalid JWT.
+        "403":
+          description: Authenticated principal is not authorized to view this order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Order does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+components:
+  parameters:
+    OrderId:
+      name: id
+      in: path
+      required: true
+      description: Order UUID.
+      schema:
+        type: string
+        format: uuid
+    RiderId:
+      name: id
+      in: path
+      required: true
+      description: Rider UUID.
+      schema:
+        type: string
+        format: uuid
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    CreateOrderRequest:
+      type: object
+      required: [restaurantId, deliveryLatitude, deliveryLongitude, items]
+      properties:
+        restaurantId:
+          type: string
+          format: uuid
+        deliveryLatitude:
+          type: number
+          minimum: -90
+          maximum: 90
+        deliveryLongitude:
+          type: number
+          minimum: -180
+          maximum: 180
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/OrderItemRequest"
+    OrderItemRequest:
+      type: object
+      required: [itemName, quantity, unitPrice]
+      properties:
+        itemName:
+          type: string
+        quantity:
+          type: integer
+          minimum: 1
+        unitPrice:
+          type: number
+          minimum: 0
+    OrderStatusUpdateRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [PLACED, ACCEPTED, READY, PICKED_UP, DELIVERED, CANCELLED]
+    OrderResponse:
+      type: object
+      required: [id, customerId, restaurantId, status, deliveryLatitude, deliveryLongitude, totalAmount, createdAt, updatedAt, items]
+      properties:
+        id:
+          type: string
+          format: uuid
+        customerId:
+          type: string
+          format: uuid
+        restaurantId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [PLACED, ACCEPTED, READY, PICKED_UP, DELIVERED, CANCELLED]
+        deliveryLatitude:
+          type: number
+        deliveryLongitude:
+          type: number
+        totalAmount:
+          type: number
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderItemResponse"
+    OrderItemResponse:
+      type: object
+      required: [id, itemName, quantity, unitPrice]
+      properties:
+        id:
+          type: string
+          format: uuid
+        itemName:
+          type: string
+        quantity:
+          type: integer
+        unitPrice:
+          type: number
+    RiderLocationRequest:
+      type: object
+      required: [latitude, longitude]
+      properties:
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+    RiderLocationResponse:
+      type: object
+      required: [message, riderId, latitude, longitude, updatedAt]
+      properties:
+        message:
+          type: string
+        riderId:
+          type: string
+          format: uuid
+        latitude:
+          type: number
+        longitude:
+          type: number
+        updatedAt:
+          type: string
+          format: date-time
+    RiderOffersResponse:
+      type: object
+      required: [offers]
+      properties:
+        offers:
+          type: array
+          items:
+            type: object
+            required: [offer_id, order_id]
+            properties:
+              offer_id:
+                type: string
+                format: uuid
+              order_id:
+                type: string
+                format: uuid
+    OfferAcceptanceResponse:
+      type: object
+      required: [assignmentId, offerId, orderId, riderId]
+      properties:
+        assignmentId:
+          type: string
+          format: uuid
+        offerId:
+          type: string
+          format: uuid
+        orderId:
+          type: string
+          format: uuid
+        riderId:
+          type: string
+          format: uuid
+    EvaluationActorsRequest:
+      type: object
+      required: [riders, restaurants, customers, near, rider_capacity]
+      properties:
+        riders:
+          type: integer
+          minimum: 1
+          maximum: 100
+        restaurants:
+          type: integer
+          minimum: 1
+          maximum: 100
+        customers:
+          type: integer
+          minimum: 1
+          maximum: 100
+        near:
+          type: object
+          required: [lat, lng]
+          properties:
+            lat:
+              type: number
+              minimum: -90
+              maximum: 90
+            lng:
+              type: number
+              minimum: -180
+              maximum: 180
+        rider_capacity:
+          type: integer
+          minimum: 1
+          maximum: 20
+    EvaluationActorsResponse:
+      type: object
+      required: [riders, restaurants, customers]
+      properties:
+        riders:
+          type: array
+          items:
+            type: object
+            required: [id, token, capacity]
+            properties:
+              id:
+                type: string
+                format: uuid
+              token:
+                type: string
+              capacity:
+                type: integer
+        restaurants:
+          type: array
+          items:
+            type: object
+            required: [id, token]
+            properties:
+              id:
+                type: string
+                format: uuid
+              token:
+                type: string
+        customers:
+          type: array
+          items:
+            type: object
+            required: [id, token]
+            properties:
+              id:
+                type: string
+                format: uuid
+              token:
+                type: string
+    SupportAskRequest:
+      type: object
+      required:
+        - orderId
+        - question
+      properties:
+        orderId:
+          type: string
+          format: uuid
+        question:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          example: Where is my rider?
+    SupportAskResponse:
+      type: object
+      required:
+        - answer
+      properties:
+        answer:
+          type: string
+          example: The latest fresh rider location is latitude 18.123, longitude 74.123. An ETA cannot currently be verified.
+    ApiError:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+    PaymentWebhookRequest:
+      type: object
+      required:
+        - id
+        - type
+        - data
+      properties:
+        id:
+          type: string
+          description: Unique provider event ID used for idempotency.
+          example: evt_test_001
+        type:
+          type: string
+          enum:
+            - payment.succeeded
+        data:
+          type: object
+          required:
+            - order_id
+            - amount
+          properties:
+            order_id:
+              type: string
+              format: uuid
+            amount:
+              type: integer
+              format: int64
+    PaymentWebhookResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - processed
+            - duplicate
+    TrackingEvent:
+      type: object
+      required:
+        - event
+        - order_id
+        - timestamp
+        - data
+      properties:
+        event:
+          type: string
+          enum:
+            - ORDER_STATUS
+            - RIDER_LOCATION
+            - ETA_UPDATE
+            - HEARTBEAT
+        order_id:
+          type: string
+          format: uuid
+        timestamp:
+          type: string
+          format: date-time
+        data:
+          type: object
+          additionalProperties: true

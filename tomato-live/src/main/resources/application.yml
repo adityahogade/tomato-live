@@ -35,6 +35,8 @@ management:
   endpoint:
     health:
       show-details: never
+      probes:
+        enabled: true
   endpoints:
     web:
       exposure:
@@ -55,8 +57,23 @@ app:
       secret: ${JWT_SECRET}
       issuer: tomato-live
       expiration-seconds: 900
+  evaluation:
+    enabled: ${EVAL_MODE:false}
   rider-location:
     nearby-radius-km: ${RIDER_NEARBY_RADIUS_KM:5}
+  tracking:
+    heartbeat-interval: 15s
+    connection-timeout: 30m
+  payment:
+    webhook:
+      secret: ${PAYMENT_WEBHOOK_SECRET}
+      tolerance: 5m
+  support:
+    ai:
+      api-key: ${SUPPORT_AI_API_KEY:}
+      model: ${SUPPORT_AI_MODEL:gpt-4o-mini}
+      base-url: ${SUPPORT_AI_BASE_URL:https://api.openai.com/v1/chat/completions}
+      timeout: ${SUPPORT_AI_TIMEOUT:5s}
 
 server:
   error:

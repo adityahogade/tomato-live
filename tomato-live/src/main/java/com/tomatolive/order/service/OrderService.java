@@ -25,7 +25,9 @@ import com.tomatolive.order.repository.OrderEventRepository;
 import com.tomatolive.order.repository.OrderItemRepository;
 import com.tomatolive.restaurant.entity.Restaurant;
 import com.tomatolive.restaurant.repository.RestaurantRepository;
+import com.tomatolive.tracking.TrackingEvent;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +38,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -54,6 +57,7 @@ public class OrderService {
 	private final UserRepository userRepository;
 	private final IdempotencyRecordRepository idempotencyRecordRepository;
 	private final OutboxEventRepository outboxEventRepository;
+	private final ApplicationEventPublisher eventPublisher;
 
 	@Transactional
 	public OrderResponse createOrder(UUID customerId, String idempotencyKey, CreateOrderRequest request) {
@@ -150,6 +154,11 @@ public class OrderService {
 		if (requestedStatus == OrderStatus.READY) {
 			saveReadyOutboxEvent(order);
 		}
+		eventPublisher.publishEvent(TrackingEvent.create(
+				"ORDER_STATUS",
+				order.getId(),
+				Instant.now(),
+				Map.of("status", order.getStatus().name())));
 
 		return toResponse(order, orderItemRepository.findByOrderId(orderId));
 	}

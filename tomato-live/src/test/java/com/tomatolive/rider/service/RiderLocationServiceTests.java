@@ -27,6 +27,8 @@ class RiderLocationServiceTests {
 	private RiderRepository riderRepository;
 	@Mock
 	private RiderGeoService riderGeoService;
+	@Mock
+	private RiderTrackingPublisher riderTrackingPublisher;
 	@InjectMocks
 	private RiderLocationService riderLocationService;
 
@@ -50,6 +52,7 @@ class RiderLocationServiceTests {
 		assertThat(response.longitude()).isEqualTo(74.2433);
 		assertThat(response.updatedAt()).isEqualTo(updatedAt);
 		verify(riderGeoService).updateLocation(riderId, 16.705, 74.2433);
+		verify(riderTrackingPublisher).publishLocation(riderId, 16.705, 74.2433, updatedAt);
 	}
 
 	@Test

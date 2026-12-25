@@ -45,8 +45,17 @@ public class SecurityConfiguration {
 						.accessDeniedHandler((request, response, exception) ->
 								response.setStatus(HttpServletResponse.SC_FORBIDDEN)))
 				.authorizeHttpRequests(authorize -> authorize
+						.requestMatchers(HttpMethod.GET, "/docs").permitAll()
+						.requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**")
+						.permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
+						.requestMatchers(HttpMethod.POST, "/api/payments/webhook").permitAll()
+						.requestMatchers(HttpMethod.POST, "/api/eval/actors").permitAll()
+						.requestMatchers(HttpMethod.POST, "/api/support/ask")
+						.hasAnyRole("CUSTOMER", "ADMIN")
 						.requestMatchers(HttpMethod.POST, "/api/orders").hasRole("CUSTOMER")
+						.requestMatchers(HttpMethod.GET, "/api/orders/*/track")
+						.hasAnyRole("CUSTOMER", "RIDER", "RESTAURANT", "ADMIN")
 						.requestMatchers(HttpMethod.POST, "/api/riders/*/location").hasRole("RIDER")
 						.requestMatchers(HttpMethod.GET, "/api/riders/*/offers").hasRole("RIDER")
 						.requestMatchers(HttpMethod.POST, "/api/riders/*/offers/*/accept").hasRole("RIDER")

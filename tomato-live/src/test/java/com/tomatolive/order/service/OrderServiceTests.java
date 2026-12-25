@@ -22,6 +22,7 @@ import com.tomatolive.order.repository.OrderEventRepository;
 import com.tomatolive.order.repository.OrderItemRepository;
 import com.tomatolive.restaurant.entity.Restaurant;
 import com.tomatolive.restaurant.repository.RestaurantRepository;
+import com.tomatolive.tracking.TrackingEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,6 +30,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -65,6 +67,8 @@ class OrderServiceTests {
 	private IdempotencyRecordRepository idempotencyRecordRepository;
 	@Mock
 	private OutboxEventRepository outboxEventRepository;
+	@Mock
+	private ApplicationEventPublisher eventPublisher;
 
 	private OrderService service;
 	private User customer;
@@ -80,7 +84,8 @@ class OrderServiceTests {
 				restaurantRepository,
 				userRepository,
 				idempotencyRecordRepository,
-				outboxEventRepository);
+				outboxEventRepository,
+				eventPublisher);
 		customer = user(UserRole.CUSTOMER);
 		restaurant = restaurant(user(UserRole.RESTAURANT));
 		idempotencyRecord = new IdempotencyRecord();
@@ -200,6 +205,11 @@ class OrderServiceTests {
 				order.getId(), restaurantUser.getId(), UserRole.RESTAURANT, OrderStatus.READY);
 
 		assertThat(response.status()).isEqualTo(OrderStatus.READY);
+		ArgumentCaptor<TrackingEvent> trackingCaptor = ArgumentCaptor.forClass(TrackingEvent.class);
+		verify(eventPublisher).publishEvent(trackingCaptor.capture());
+		assertThat(trackingCaptor.getValue().event()).isEqualTo("ORDER_STATUS");
+		assertThat(trackingCaptor.getValue().order_id()).isEqualTo(order.getId());
+		assertThat(trackingCaptor.getValue().data()).containsEntry("status", "READY");
 		ArgumentCaptor<OrderEvent> eventCaptor = ArgumentCaptor.forClass(OrderEvent.class);
 		verify(orderEventRepository).saveAndFlush(eventCaptor.capture());
 		assertThat(eventCaptor.getValue().getFromStatus()).isEqualTo("ACCEPTED");

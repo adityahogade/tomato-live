@@ -15,9 +15,11 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -83,6 +85,35 @@ public class RiderGeoService {
 			}
 			return List.copyOf(nearbyRiders);
 		} catch (DataAccessException exception) {
+			throw new RiderLocationUnavailableException(exception);
+		}
+	}
+
+	public Optional<RiderCurrentLocation> findCurrentLocation(UUID riderId) {
+		try {
+			List<Point> positions = redisTemplate.opsForGeo()
+					.position(LOCATIONS_KEY, riderId.toString());
+			if (positions == null || positions.isEmpty() || positions.getFirst() == null) {
+				return Optional.empty();
+			}
+
+			String heartbeat = redisTemplate.opsForValue().get(heartbeatKey(riderId));
+			if (heartbeat == null) {
+				return Optional.empty();
+			}
+			Instant updatedAt = Instant.ofEpochMilli(Long.parseLong(heartbeat));
+			Instant now = Instant.now();
+			if (updatedAt.isBefore(now.minus(OFFLINE_AFTER))
+					|| updatedAt.isAfter(now.plusSeconds(5))) {
+				return Optional.empty();
+			}
+
+			Point position = positions.getFirst();
+			return Optional.of(new RiderCurrentLocation(
+					position.getY(), position.getX(), updatedAt));
+		} catch (DataAccessException exception) {
+			throw new RiderLocationUnavailableException(exception);
+		} catch (NumberFormatException | DateTimeException exception) {
 			throw new RiderLocationUnavailableException(exception);
 		}
 	}
