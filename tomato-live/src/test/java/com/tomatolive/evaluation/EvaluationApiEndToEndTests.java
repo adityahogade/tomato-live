@@ -316,10 +316,12 @@ class EvaluationApiEndToEndTests {
 					if ("ORDER_STATUS".equals(event) && payload.contains("\"status\":\"READY\"")) {
 						statusPayload.set(payload);
 						initialStatus.countDown();
-					} else if ("RIDER_LOCATION".equals(event)) {
-						locationPayload.set(payload);
-						locationEvent.countDown();
-					}
+					                                        } else if ("RIDER_LOCATION".equals(event)
+                                                && payload.contains("\"latitude\":18.522")
+                                                && payload.contains("\"longitude\":73.858")) {
+                                                locationPayload.set(payload);
+                                                locationEvent.countDown();
+                                        }
 				}
 			}));
 			assertThat(initialStatus.await(5, TimeUnit.SECONDS))
