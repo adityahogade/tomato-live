@@ -1,181 +1,156 @@
-::: {align="center"}
+
+<div align="center">
+
 # 🍅 Tomato Live
 
-![Animated
-tagline](https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=20&pause=1000&color=E5533D&center=true&vCenter=true&width=760&lines=Async+Order+Dispatch;Real-Time+Rider+Tracking;Reliable+Spring+Boot+Backend)
+### Real-Time Food Delivery Backend | Async Dispatch | Rider Tracking
 
-[![Java
-21](https://img.shields.io/badge/Java-21-orange?logo=openjdk)](https://www.oracle.com/java/)
-[![Spring
-Boot](https://img.shields.io/badge/Spring%20Boot-4.x-brightgreen?logo=springboot)](https://spring.io/projects/spring-boot)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?logo=postgresql)](https://www.postgresql.org/)
-[![Redis](https://img.shields.io/badge/Redis-Upstash-DC382D?logo=redis)](https://redis.io/)
-[![Docker](https://img.shields.io/badge/Docker-Containerized-2496ED?logo=docker)](https://www.docker.com/)
-[![Azure](https://img.shields.io/badge/Cloud-Azure%20Container%20Apps-0078D4?logo=microsoftazure)](https://azure.microsoft.com/products/container-apps)
+[![LIVE API](https://img.shields.io/badge/🚀_LIVE_API-OPEN-16A34A?style=for-the-badge)](https://tomato-live-api.bravemeadow-8bd3ba29.centralindia.azurecontainerapps.io)
 
-**Order dispatch and live tracking backend**
+[![Health Check](https://img.shields.io/badge/Health-Check-2ea44f?style=for-the-badge)](https://tomato-live-api.bravemeadow-8bd3ba29.centralindia.azurecontainerapps.io/actuator/health)
+[![GitHub](https://img.shields.io/badge/GitHub-Repository-181717?style=for-the-badge&logo=github)](https://github.com/adityahogade/tomato-live)
 
-India AI Open · Round 2 · Software Engineer (Backend)
+![Java](https://img.shields.io/badge/Java-21-orange?logo=openjdk)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.x-brightgreen?logo=springboot)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?logo=postgresql)
+![Redis](https://img.shields.io/badge/Redis-Upstash-DC382D?logo=redis)
+![Docker](https://img.shields.io/badge/Docker-Containerized-2496ED?logo=docker)
+![Azure](https://img.shields.io/badge/Cloud-Azure-0078D4?logo=microsoftazure)
 
-[Repository](https://github.com/adityahogade/tomato-live) · [Live
-API](https://tomato-live-api.bravemeadow-8bd3ba29.centralindia.azurecontainerapps.io)
-· [Health
-Check](https://tomato-live-api.bravemeadow-8bd3ba29.centralindia.azurecontainerapps.io/actuator/health)
-· [API
-Docs](https://tomato-live-api.bravemeadow-8bd3ba29.centralindia.azurecontainerapps.io/docs)
-:::1. Project overview
-Tomato Live is a backend for a food-delivery platform designed around
-reliable order processing, asynchronous rider dispatch, location
-ingestion, real-time customer tracking, payment-webhook verification,
-and order-aware AI support.
+**India AI Open · Round 2 · Software Engineer (Backend)**
 
-The challenge describes a city processing 50,000 orders per day. The
-system is organized as one deployable application with clear backend
-modules. Order creation and rider dispatch are separate operations:
-dispatch work must be processed asynchronously rather than delaying the
-order HTTP request.
-2. Challenge requirements
-  Requirement                         Expected behavior
-  M1 --- Authentication               JWT authentication, CUSTOMER /
-RESTAURANT / RIDER / ADMIN roles,
-input validation, consistent error
-responses
+[Live Application](https://tomato-live-api.bravemeadow-8bd3ba29.centralindia.azurecontainerapps.io) · [Health](https://tomato-live-api.bravemeadow-8bd3ba29.centralindia.azurecontainerapps.io/actuator/health) · [GitHub](https://github.com/adityahogade/tomato-live)
 
-  M2 --- Order lifecycle              Legal state transitions,
-cancellation rules, idempotent
-order creation
+</div>
 
-  M3 --- Rider location               Frequent location ingestion,
-efficient geo storage/query, riders
-become offline after 60 seconds
-without a ping
+---
 
-  M4 --- Dispatch                     Nearest eligible rider, radius
-filtering, 30-second offer window,
-next-rider retry, concurrency-safe
-assignment and rider capacity
+## 📌 Project Overview
 
-  M5 --- Live tracking                SSE or WebSocket updates with rider
-location, order status, and
-refreshed ETA
+**Tomato Live** is a backend system for a food-delivery platform designed to handle high-volume order processing, asynchronous rider dispatch, real-time location tracking, payment verification, and AI-powered customer support.
 
-  M6 --- Payments                     Verify signed webhook, reject
-forged/replayed events, process
-events idempotently, accept the
-order only after successful payment
-M7 --- AI support                   Answer order-status and delay
-questions from real order data;
-classify delay reasons for
-operations
-The table describes the challenge contract. Refer to the
-implementation and tests for the exact behavior currently available in
-the deployed revision.
+The challenge targets a city handling **50,000 orders per day**.
 
-3. Live deployment
-  Item                                Value
-  API base URL                        https://tomato-live-api.bravemeadow-8bd3ba29.centralindia.azurecontainerapps.io
+The system follows a modular monolithic architecture using Spring Boot. Order creation and rider dispatch are separated: dispatch runs asynchronously instead of blocking the order API request.
 
-  Health                              https://tomato-live-api.bravemeadow-8bd3ba29.centralindia.azurecontainerapps.io/actuator/health
+## 🎯 Core Features
 
-  OpenAPI / Swagger UI                https://tomato-live-api.bravemeadow-8bd3ba29.centralindia.azurecontainerapps.io/docs
-Source                              https://github.com/adityahogade/tomato-live
-The API is deployed on Azure Container Apps. PostgreSQL is hosted on
-Neon and Redis is hosted on Upstash.
-4. Architecture
+| Module | Features |
+|---|---|
+| M1 – Authentication | JWT authentication, role-based access, input validation |
+| M2 – Order Management | Order lifecycle, state transitions, idempotent order creation |
+| M3 – Rider Location | Location updates, geo queries, offline detection |
+| M4 – Smart Dispatch | Nearest rider selection, offer expiry, concurrency-safe assignment |
+| M5 – Live Tracking | Real-time rider location, order status, ETA updates |
+| M6 – Payments | Signed webhook verification, replay protection, idempotency |
+| M7 – AI Support | Order-aware support and delay classification |
+
+## 🏗️ System Architecture
+
 ```mermaid
 flowchart TB
     subgraph Clients
-      C[Customer]
-      R[Restaurant]
-      Y[Rider]
-      A[Admin]
-      E[Evaluator]
+        C[Customer]
+        R[Restaurant]
+        Y[Rider]
+        A[Admin]
+        E[Evaluator]
     end
 
-    subgraph App["Tomato Live · Spring Boot application"]
-      G[REST API]
-      SEC[JWT Authentication & Role Authorization]
-      ORD[Order Module]
-      PAY[Payment Webhook Module]
-      LOC[Location Module]
-      DSP[Async Dispatch Worker]
-      RT[Realtime Tracking · SSE]
-      AI[AI Support Module]
-      ADM[Admin & Evaluation Hooks]
+    subgraph Backend["Tomato Live - Spring Boot"]
+        API[REST API]
+        AUTH[JWT Authentication]
+        ORDER[Order Module]
+        PAYMENT[Payment Module]
+        LOCATION[Location Module]
+        DISPATCH[Async Dispatch Worker]
+        TRACK[Real-Time Tracking - SSE]
+        AI[AI Support Module]
+        ADMIN[Admin and Evaluation APIs]
     end
 
-    PG[(Neon PostgreSQL)]
-    RD[(Upstash Redis)]
+    DB[(Neon PostgreSQL)]
+    REDIS[(Upstash Redis)]
 
-    C --> G
-    R --> G
-    Y --> G
-    A --> G
-    E --> G
-    G --> SEC
-    SEC --> ORD
-    SEC --> PAY
-    SEC --> LOC
-    SEC --> RT
-    SEC --> AI
-    SEC --> ADM
-    ORD --> PG
-    ORD --> DSP
-    DSP --> RD
-    DSP --> PG
-    LOC --> RD
-    LOC --> PG
-    RT --> RD
-    RT --> PG
-    PAY --> PG
-    AI --> PG
+    C --> API
+    R --> API
+    Y --> API
+    A --> API
+    E --> API
+
+    API --> AUTH
+    AUTH --> ORDER
+    AUTH --> PAYMENT
+    AUTH --> LOCATION
+    AUTH --> TRACK
+    AUTH --> AI
+    AUTH --> ADMIN
+
+    ORDER --> DB
+    ORDER --> DISPATCH
+    DISPATCH --> REDIS
+    DISPATCH --> DB
+    LOCATION --> REDIS
+    LOCATION --> DB
+    TRACK --> REDIS
+    TRACK --> DB
+    PAYMENT --> DB
+    AI --> DB
 ```
-Order-to-rider sequence
+
+## 🔄 Order Dispatch Workflow
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant Customer
     participant API
     participant DB as PostgreSQL
-    participant Worker as Async Dispatch Worker
+    participant Worker as Dispatch Worker
     participant Redis
     participant Rider
 
-    Customer->>API: POST /api/orders + Idempotency-Key
-    API->>DB: Validate and persist order/payment state
-    DB-->>API: Persisted order
-    API-->>Customer: Order response
-    Note over API,Worker: Dispatch is asynchronous; not executed in the request thread
-    API->>Worker: Enqueue/schedule dispatch after order becomes READY
-    Worker->>Redis: Find nearby active riders
-    Worker->>DB: Create time-limited offer safely
-    Rider->>API: GET /api/riders/{id}/offers
-    Rider->>API: POST /api/riders/{id}/offers/{offerId}/accept
-    API->>DB: Atomically validate offer, order assignment and capacity
-    API-->>Rider: Acceptance result
-    Note over Worker,Rider: Expired or declined offer advances to the next eligible rider
+    Customer->>API: Create Order
+    API->>DB: Validate and Save Order
+    DB-->>API: Order Created
+    API-->>Customer: Order Response
+
+    Note over API,Worker: Dispatch runs asynchronously
+
+    API->>Worker: Schedule Dispatch
+    Worker->>Redis: Find Nearby Available Riders
+    Worker->>DB: Create Rider Offer
+
+    Rider->>API: Fetch Available Offers
+    Rider->>API: Accept Offer
+    API->>DB: Validate Assignment and Capacity
+    API-->>Rider: Assignment Result
+
+    Note over Worker,Rider: Expired offers move to next eligible rider
 ```
-Location and tracking sequence
+
+## 📍 Real-Time Rider Tracking
+
 ```mermaid
 sequenceDiagram
     participant Rider
-    participant LocationAPI
+    participant API
     participant Redis
-    participant Tracking as SSE endpoint
     participant Customer
 
-    loop Every 5 seconds
-      Rider->>LocationAPI: POST /api/riders/{id}/location
-      LocationAPI->>Redis: Update latest geo position and last-seen time
+    loop Every 5 Seconds
+        Rider->>API: Send Location Update
+        API->>Redis: Update Rider Location
     end
-    Customer->>Tracking: GET /api/orders/{id}/track
-    Tracking-->>Customer: Initial order/tracking snapshot
-    Redis-->>Tracking: Location/status changes
-    Tracking-->>Customer: SSE tracking events and ETA updates
-    Note over Redis: Rider is considered offline after 60 seconds without a ping
+
+    Customer->>API: Subscribe to Order Tracking (SSE)
+    API-->>Customer: Initial Tracking Information
+    Redis-->>API: Location Updates
+    API-->>Customer: Real-Time Location and ETA
 ```
-5. Order state machine
-The challenge's normal delivery lifecycle is:
+
+## 🔄 Order State Machine
+
 ```mermaid
 stateDiagram-v2
     [*] --> PLACED
@@ -183,72 +158,58 @@ stateDiagram-v2
     ACCEPTED --> READY
     READY --> PICKED_UP
     PICKED_UP --> DELIVERED
+
     PLACED --> CANCELLED
     ACCEPTED --> CANCELLED
 ```
-Only transitions permitted by the backend's state-transition rules
-should be accepted. Invalid transitions must return the application's
-consistent error response. Cancellation eligibility must follow the
-implemented business rules.
 
-Order creation accepts an Idempotency-Key header. Clients should reuse
-the same key when retrying the same logical request.
-6. API reference
-All protected endpoints require:
+Only valid transitions should be accepted by the backend. Cancellation must follow the implemented business rules.
+
+Order creation supports the `Idempotency-Key` header to prevent duplicate orders when clients retry requests.
+
+## 🔌 API Reference
+
+All protected APIs require:
+
+```http
 Authorization: Bearer <JWT>
-Challenge-required API contract
-  Method                  Endpoint                                     Purpose
-  POST                  /api/orders                                Create an order;
-requires
-Idempotency-Key
+```
 
-  POST                  /api/orders/{id}/status                    Apply an allowed order
-status transition
+### Challenge APIs
 
-  GET                   /api/orders/{id}                           Retrieve order details
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/orders` | Create an order |
+| POST | `/api/orders/{id}/status` | Update order status |
+| GET | `/api/orders/{id}` | Get order details |
+| POST | `/api/riders/{id}/location` | Update rider location |
+| GET | `/api/riders/{id}/offers` | Get rider offers |
+| POST | `/api/riders/{id}/offers/{offerId}/accept` | Accept rider offer |
+| GET | `/api/orders/{id}/track` | Track order using SSE |
+| POST | `/api/eval/actors` | Generate evaluation actors |
+| POST | `/api/payments/webhook` | Process payment webhook |
+| POST | `/api/support/ask` | AI-powered order support |
 
-  POST                  /api/riders/{id}/location                  Ingest rider location
+### Authentication and Admin APIs
 
-  POST                  /api/riders/{id}/offers/{offerId}/accept   Accept a rider offer
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/auth/register` | Public user registration |
+| POST | `/api/auth/login` | User authentication |
+| POST | `/api/auth/admin/register` | Protected admin registration |
+| GET | `/api/admin/diagnostics/redis` | Admin Redis diagnostics |
 
-  GET                   /api/riders/{id}/offers                    List offers for a rider
+**Note:** Admin registration is an additional provisioning endpoint, not an explicitly listed evaluator-required API.
 
-  GET                   /api/orders/{id}/track                     Subscribe to order
-tracking via SSE
+## 🧪 Evaluation Actor API
 
-  POST                  /api/eval/actors                           Create evaluation
-actors
+The challenge requires an actor-generation endpoint.
 
-  POST                  /api/payments/webhook                      Receive signed payment
-events
-POST                  /api/support/ask                           Ask order-aware AI
-support
-Authentication and administration
-  Method                  Endpoint                         Purpose
-  POST                  /api/auth/register             Public registration for
-permitted roles
+**Endpoint:** `POST /api/eval/actors`
 
-  POST                  /api/auth/login                Authenticate and
-receive JWT
+Example request:
 
-  POST                  /api/auth/admin/register       Protected admin
-bootstrap registration
-GET                   /api/admin/diagnostics/redis   ADMIN-only Redis
-diagnostics
-The admin bootstrap route is an additional provisioning endpoint. It is
-not one of the evaluator's explicitly listed required hooks.
-Order creation example
-POST /api/orders
-Authorization: Bearer <CUSTOMER_JWT>
-Idempotency-Key: order-request-unique-001
-Content-Type: application/json
-Use the request schema in the OpenAPI document for the exact order
-payload. Order responses include the required id, status, and
-total fields.
-Evaluation actor hook
-The evaluator contract is:
-POST /api/eval/actors
-Content-Type: application/json
+```json
 {
   "riders": 100,
   "restaurants": 5,
@@ -259,7 +220,11 @@ Content-Type: application/json
   },
   "rider_capacity": 2
 }
-Expected response shape:
+```
+
+Expected response structure:
+
+```json
 {
   "riders": [
     {
@@ -281,17 +246,23 @@ Expected response shape:
     }
   ]
 }
-The evaluator requires this hook to be enabled by an environment flag on
-the deployment. Set the exact flag name and value expected by this
-codebase after checking its configuration; do not guess the variable
-name. Keep this hook inaccessible or disabled outside the intended
-evaluation environment where appropriate.
-Payment webhook contract
-The evaluator sends:
-POST /api/payments/webhook
-Content-Type: application/json
+```
+
+The evaluation endpoint must be enabled through the environment flag expected by the application's configuration. Verify the exact variable name in the source code.
+
+## 💳 Payment Webhook
+
+**Endpoint:** `POST /api/payments/webhook`
+
+Required header format:
+
+```http
 X-Signature: t=<unix-seconds>,v1=<hex-hmac>
-Body:
+```
+
+Example request body:
+
+```json
 {
   "id": "payment-event-id",
   "type": "payment.succeeded",
@@ -300,127 +271,194 @@ Body:
     "amount": 499
   }
 }
-Signature calculation required by the challenge:
+```
+
+Signature calculation:
+
+```text
 signed_payload = "<timestamp>.<raw request body>"
 signature = HMAC-SHA256(webhook_secret, signed_payload)
-The deployment webhook secret required for evaluator-signed events is:
+```
+
+The challenge specifies the evaluator webhook secret:
+
+```text
 whsec_aiopen_r2_test
-Configure it using the environment variable name read by the payment
-webhook implementation. Do not commit the secret to source control. The
-handler should validate the signature against the raw request body,
-enforce the timestamp/replay policy, and process the event idempotently
-using the event ID. Only a verified successful payment should permit the
-corresponding order to proceed.
-Admin registration API
-The additional admin bootstrap endpoint is:
+```
+
+The implementation should:
+
+- Verify the signature against the raw request body.
+- Reject invalid signatures.
+- Apply timestamp/replay protection.
+- Process duplicate event IDs idempotently.
+- Allow order progression only after successful payment verification.
+
+Configure the secret using the exact environment variable read by the payment implementation. Never commit deployment secrets.
+
+## 🔐 Admin Registration
+
+Additional admin provisioning endpoint:
+
+```http
 POST /api/auth/admin/register
 Content-Type: application/json
 X-Admin-Registration-Secret: <ADMIN_REGISTRATION_SECRET>
+```
+
 Example body:
+
+```json
 {
   "email": "admin@example.com",
   "password": "<strong-password>",
   "role": "ADMIN"
 }
-The server-side ADMIN_REGISTRATION_SECRET must be configured as a
-deployment secret. Public registration must not allow a user to
-self-select the ADMIN role. After provisioning, use
-POST /api/auth/login to obtain the admin JWT.
+```
 
-Never publish the bootstrap secret, JWT secret, database password,
-Redis password, or a real admin password in this repository.
-7. Configuration
-The deployment uses environment-based configuration. The following are
-known runtime configuration keys from the deployment setup:
-  Variable                            Purpose
-  DB_URL                            PostgreSQL JDBC URL
+The `ADMIN_REGISTRATION_SECRET` must be configured as a deployment secret. Public registration should not allow users to assign themselves the ADMIN role.
 
-  DB_USERNAME                       PostgreSQL username
+After provisioning, use:
 
-  DB_PASSWORD                       PostgreSQL password
+```http
+POST /api/auth/login
+```
 
-  JWT_SECRET                        JWT signing secret
+to obtain an admin JWT.
 
-  REDIS_HOST                        Redis hostname
+**Never publish real passwords, JWT secrets, database credentials, Redis credentials, or admin registration secrets.**
 
-  REDIS_PORT                        Redis port
+## ☁️ Deployment
 
-  REDIS_USERNAME                    Redis username
+The application is deployed using:
 
-  REDIS_PASSWORD                    Redis password
-ADMIN_REGISTRATION_SECRET         Secret for the admin bootstrap
-endpoint
-The evaluator also requires the payment webhook secret
-whsec_aiopen_r2_test and an enabled evaluation-actors feature flag.
-Confirm the exact environment-variable names in the source
-configuration before setting them. Do not assume that the variable
-names are the same as the challenge's conceptual labels.
-8. Technology stack
-  Component                        Technology
-  Language                         Java 21
-Backend framework                Spring Boot
-Relational persistence           PostgreSQL (Neon)
-Geospatial / fast coordination   Redis (Upstash)
-Authentication                   JWT and BCrypt
-API documentation                OpenAPI
-Realtime updates                 Server-Sent Events (SSE)
-Container                        Docker
-Hosting                          Azure Container Apps
-9. Run locally
-Prerequisites
+- **Azure Container Apps** – Application hosting
+- **Neon PostgreSQL** – Relational database
+- **Upstash Redis** – Fast location and coordination storage
+- **Docker** – Containerization
+
+### Live Deployment
+
+| Resource | URL |
+|---|---|
+| Live API | [Open API](https://tomato-live-api.bravemeadow-8bd3ba29.centralindia.azurecontainerapps.io) |
+| Health Check | [Check Health](https://tomato-live-api.bravemeadow-8bd3ba29.centralindia.azurecontainerapps.io/actuator/health) |
+| API Documentation | [Open Docs](https://tomato-live-api.bravemeadow-8bd3ba29.centralindia.azurecontainerapps.io/docs) |
+| GitHub | [Source Code](https://github.com/adityahogade/tomato-live) |
+
+*The health endpoint was verified to return HTTP 200. Confirm the live `/docs` route before relying on it.*
+
+## 🧰 Technology Stack
+
+| Component | Technology |
+|---|---|
+| Language | Java 21 |
+| Backend | Spring Boot |
+| Database | PostgreSQL |
+| Database Hosting | Neon |
+| Fast Coordination | Redis |
+| Redis Hosting | Upstash |
+| Authentication | JWT, BCrypt |
+| API Documentation | OpenAPI |
+| Real-Time Tracking | Server-Sent Events |
+| Containerization | Docker |
+| Cloud Hosting | Azure Container Apps |
+
+## 🚀 Run Locally
+
+### Prerequisites
+
 - JDK 21
-- Maven (or Maven Wrapper)
+- Maven or Maven Wrapper
 - PostgreSQL
 - Redis
-Steps
+
+### 1. Clone the repository
+
+```bash
 git clone https://github.com/adityahogade/tomato-live.git
 cd tomato-live
-Configure the required environment variables for your local PostgreSQL,
-Redis, JWT, payment webhook, and admin bootstrap setup. Never commit
-actual credentials.
+```
 
-Run on macOS/Linux:
-./mvnw spring-boot:run
-Run on Windows PowerShell:
+### 2. Configure environment variables
+
+Configure your database, Redis, JWT, payment webhook, and admin bootstrap settings.
+
+Use local/test credentials. Do not commit actual credentials.
+
+### 3. Run the application
+
+**Windows PowerShell**
+
+```powershell
 .\mvnw.cmd spring-boot:run
-Run verification:
-./mvnw clean verify
-Windows:
-.\mvnw.cmd clean verify
-Build the Docker image:
-docker build -t tomato-live:local .
-10. Tests and engineering notes
-Run the Maven verification command before submitting changes.
-Docker-dependent integration tests may require Docker Desktop / a
-compatible Docker engine. A skipped container test is not the same as a
-passing execution of that integration scenario.
+```
 
-For the challenge's concurrency requirements, important scenarios to
-validate include:
-- Two workers attempting to dispatch the same READY order.
-- Two orders competing for the last available unit of rider capacity.
-- A rider accepting an expired offer.
-- Two riders accepting offers for the same order concurrently.
-- Duplicate order requests with the same idempotency key.
-- Duplicate payment webhook event IDs and invalid signatures.
-- Rider location freshness and offline transition after 60 seconds.
-- Customer SSE subscription authorization and event delivery.
-11. Repository structure
+**Linux / macOS**
+
+```bash
+./mvnw spring-boot:run
+```
+
+### 4. Run tests
+
+**Windows PowerShell**
+
+```powershell
+.\mvnw.cmd clean verify
+```
+
+**Linux / macOS**
+
+```bash
+./mvnw clean verify
+```
+
+Docker-dependent integration tests may require Docker Desktop or a compatible Docker engine. Skipped integration tests should not be treated as executed successfully.
+
+### 5. Build Docker image
+
+```bash
+docker build -t tomato-live:local .
+```
+
+## 🧪 Important Test Scenarios
+
+- Concurrent dispatch attempts for the same order.
+- Multiple orders competing for rider capacity.
+- Acceptance of expired rider offers.
+- Two riders accepting the same order simultaneously.
+- Duplicate order creation with the same idempotency key.
+- Duplicate payment webhook events.
+- Invalid payment signatures.
+- Rider offline detection after 60 seconds.
+- SSE tracking authorization and event delivery.
+
+## 📁 Project Structure
+
+```text
 tomato-live/
 ├── src/
 │   ├── main/
-│   │   └── java/          # Application modules and services
-│   └── test/              # Unit and integration tests
+│   │   └── java/
+│   │       └── Application modules and services
+│   └── test/
+│       └── Unit and integration tests
 ├── docs/
-│   └── openapi.yaml       # API contract
-├── Dockerfile             # Container build
-├── pom.xml                # Maven build configuration
+│   └── openapi.yaml
+├── Dockerfile
+├── pom.xml
 └── README.md
-::: {align="center"}
-**Tomato Live · India AI Open 2026 · Round 2**
+```
 
-[GitHub Repository](https://github.com/adityahogade/tomato-live) · [Live
-API](https://tomato-live-api.bravemeadow-8bd3ba29.centralindia.azurecontainerapps.io)
-· [Health
-Check](https://tomato-live-api.bravemeadow-8bd3ba29.centralindia.azurecontainerapps.io/actuator/health)
-:::
+---
+
+<div align="center">
+
+### 🍅 Tomato Live
+
+**Built for India AI Open · Round 2 · 2026**
+
+[🚀 Live API](https://tomato-live-api.bravemeadow-8bd3ba29.centralindia.azurecontainerapps.io) · [❤️ Health Check](https://tomato-live-api.bravemeadow-8bd3ba29.centralindia.azurecontainerapps.io/actuator/health) · [⭐ GitHub](https://github.com/adityahogade/tomato-live)
+
+</div>
