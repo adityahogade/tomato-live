@@ -48,7 +48,12 @@ public class SecurityConfiguration {
 						.requestMatchers(HttpMethod.GET, "/docs").permitAll()
 						.requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**")
 						.permitAll()
-						.requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
+						.requestMatchers(
+								HttpMethod.POST,
+								"/api/auth/register",
+								"/api/auth/admin/register",
+								"/api/auth/login")
+						.permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/payments/webhook").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/eval/actors").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/support/ask")

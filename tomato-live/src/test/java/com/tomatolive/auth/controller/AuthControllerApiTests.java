@@ -4,6 +4,7 @@ import com.tomatolive.auth.dto.LoginResponse;
 import com.tomatolive.auth.dto.RegisterRequest;
 import com.tomatolive.auth.dto.UserResponse;
 import com.tomatolive.auth.entity.UserRole;
+import com.tomatolive.auth.exception.AdminRegistrationUnauthorizedException;
 import com.tomatolive.auth.exception.InvalidCredentialsException;
 import com.tomatolive.auth.repository.UserRepository;
 import com.tomatolive.auth.security.JwtConfiguration;
@@ -26,6 +27,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -80,6 +82,59 @@ class AuthControllerApiTests {
 	}
 
 	@Test
+	void registersAdminThroughSecretProtectedEndpoint() throws Exception {
+		UUID userId = UUID.randomUUID();
+		String secret = "test-only-admin-registration-secret";
+		when(authService.registerAdmin(any(), eq(secret)))
+				.thenReturn(new UserResponse(userId, "admin@example.com", UserRole.ADMIN));
+
+		mockMvc.perform(post("/api/auth/admin/register")
+						.header("X-Admin-Registration-Secret", secret)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{"email":"admin@example.com","password":"SensiblePass123","role":"ADMIN"}
+								"""))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.id").value(userId.toString()))
+				.andExpect(jsonPath("$.role").value("ADMIN"));
+
+		verify(authService).registerAdmin(any(), eq(secret));
+	}
+
+	@Test
+	void returnsUnauthorizedErrorFormatWhenAdminRegistrationSecretIsMissing() throws Exception {
+		when(authService.registerAdmin(any(), eq(null)))
+				.thenThrow(new AdminRegistrationUnauthorizedException());
+
+		mockMvc.perform(post("/api/auth/admin/register")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{"email":"admin@example.com","password":"SensiblePass123","role":"ADMIN"}
+								"""))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.error").value("Invalid admin registration secret."));
+
+		verify(authService).registerAdmin(any(), eq(null));
+	}
+
+	@Test
+	void returnsUnauthorizedErrorFormatWhenAdminRegistrationSecretIsInvalid() throws Exception {
+		when(authService.registerAdmin(any(), eq("invalid-secret")))
+				.thenThrow(new AdminRegistrationUnauthorizedException());
+
+		mockMvc.perform(post("/api/auth/admin/register")
+						.header("X-Admin-Registration-Secret", "invalid-secret")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{"email":"admin@example.com","password":"SensiblePass123","role":"ADMIN"}
+								"""))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.error").value("Invalid admin registration secret."));
+
+		verify(authService).registerAdmin(any(), eq("invalid-secret"));
+	}
+
+	@Test
 	void logsInThroughThePublicApiAndReturnsBearerToken() throws Exception {
 		UserResponse user = new UserResponse(
 				UUID.randomUUID(),
@@ -97,6 +152,25 @@ class AuthControllerApiTests {
 				.andExpect(jsonPath("$.accessToken").value("test-only-access-token"))
 				.andExpect(jsonPath("$.tokenType").value("Bearer"))
 				.andExpect(jsonPath("$.user.role").value("CUSTOMER"));
+
+		verify(authService).login(any());
+	}
+
+	@Test
+	void adminUsesExistingLoginEndpoint() throws Exception {
+		UserResponse admin = new UserResponse(
+				UUID.randomUUID(), "admin@example.com", UserRole.ADMIN);
+		when(authService.login(any()))
+				.thenReturn(new LoginResponse("admin-access-token", "Bearer", 900, admin));
+
+		mockMvc.perform(post("/api/auth/login")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{"email":"admin@example.com","password":"SensiblePass123"}
+								"""))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.accessToken").value("admin-access-token"))
+				.andExpect(jsonPath("$.user.role").value("ADMIN"));
 
 		verify(authService).login(any());
 	}

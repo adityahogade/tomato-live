@@ -2,6 +2,7 @@ package com.tomatolive.auth.controller;
 
 import com.tomatolive.auth.dto.ApiErrorResponse;
 import com.tomatolive.auth.exception.AdminRegistrationForbiddenException;
+import com.tomatolive.auth.exception.AdminRegistrationUnauthorizedException;
 import com.tomatolive.auth.exception.DuplicateEmailException;
 import com.tomatolive.auth.exception.InvalidCredentialsException;
 import com.tomatolive.auth.exception.PasswordPolicyException;
@@ -24,6 +25,11 @@ public class AuthExceptionHandler {
 	@ExceptionHandler(AdminRegistrationForbiddenException.class)
 	public ResponseEntity<ApiErrorResponse> adminRegistrationForbidden() {
 		return response(HttpStatus.FORBIDDEN, "Administrator registration is not allowed.");
+	}
+
+	@ExceptionHandler(AdminRegistrationUnauthorizedException.class)
+	public ResponseEntity<ApiErrorResponse> invalidAdminRegistrationSecret() {
+		return response(HttpStatus.UNAUTHORIZED, "Invalid admin registration secret.");
 	}
 
 	@ExceptionHandler(InvalidCredentialsException.class)

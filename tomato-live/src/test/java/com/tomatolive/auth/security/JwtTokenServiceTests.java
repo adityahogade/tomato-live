@@ -62,6 +62,18 @@ class JwtTokenServiceTests {
 	}
 
 	@Test
+	void issuesAdminRoleClaimForAdminUsers() {
+		User admin = new User();
+		admin.setId(UUID.randomUUID());
+		admin.setEmail("admin@example.com");
+		admin.setRole(UserRole.ADMIN);
+
+		Jwt decoded = decoder.decode(tokenService.issue(admin).value());
+
+		assertThat(decoded.getClaimAsString("role")).isEqualTo("ADMIN");
+	}
+
+	@Test
 	void decoderRejectsExpiredTokens() {
 		Instant now = Instant.now();
 		JwtClaimsSet claims = JwtClaimsSet.builder()

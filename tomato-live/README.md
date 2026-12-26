@@ -34,6 +34,7 @@ Set the following environment variables before starting the application:
 | `REDIS_USERNAME` | Redis username; use an empty value when not required |
 | `REDIS_PASSWORD` | Redis password; use an empty value when not required |
 | `JWT_SECRET` | Random signing secret of at least 32 UTF-8 bytes |
+| `ADMIN_REGISTRATION_SECRET` | One-time bootstrap secret required to register the first administrator |
 | `PAYMENT_WEBHOOK_SECRET` | Provider HMAC-SHA256 signing secret |
 | `EVAL_MODE` | Enables the public evaluation-actor endpoint; defaults to `false` |
 | `SUPPORT_AI_API_KEY` | Optional topic-classification provider key; empty disables the provider |
@@ -51,9 +52,14 @@ outside source control.
 ## Authentication
 
 `POST /api/auth/register` accepts an email, password (12–72 UTF-8 bytes), and role.
-Public registration cannot create `ADMIN` users. `POST /api/auth/login` authenticates
-an active user and returns a short-lived signed Bearer token. Other API requests require
-that token; method-level role checks are enabled for role-protected endpoints.
+Public registration cannot create `ADMIN` users. To create the first administrator,
+send the same request body with `role: "ADMIN"` to `POST /api/auth/admin/register`
+and provide `X-Admin-Registration-Secret` using the `ADMIN_REGISTRATION_SECRET`
+environment variable. The endpoint is disabled when the variable is unset and cannot
+be used again after an administrator exists. `POST /api/auth/login` authenticates an
+active user (including administrators) and returns a short-lived signed Bearer token.
+Other API requests require that token; method-level role checks are enabled for
+role-protected endpoints.
 
 ## Challenge API contract
 
